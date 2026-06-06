@@ -1,0 +1,510 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+--------------------------------------------------
+-- GUI
+--------------------------------------------------
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AuraBuilderGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+--------------------------------------------------
+-- MAIN BUTTON
+--------------------------------------------------
+
+local MainButton = Instance.new("TextButton")
+MainButton.Parent = ScreenGui
+MainButton.Name = "AuraBuilder"
+MainButton.Position = UDim2.new(0,22,0,8)
+MainButton.Size = UDim2.new(0,138,0,20)
+MainButton.BackgroundColor3 = Color3.fromRGB(255,0,0)
+MainButton.BorderSizePixel = 0
+MainButton.Text = "AURA-BUILDER"
+MainButton.TextColor3 = Color3.new(1,1,1)
+MainButton.TextSize = 12.5
+MainButton.Font = Enum.Font.SourceSansBold
+
+--------------------------------------------------
+-- FRAME
+--------------------------------------------------
+
+local Frame = Instance.new("Frame")
+Frame.Parent = ScreenGui
+Frame.Name = "BuilderFrame"
+Frame.Position = UDim2.new(0,22,0,32)
+Frame.Size = UDim2.new(0,138,0,138)
+Frame.BackgroundColor3 = Color3.fromRGB(85,122,255)
+Frame.BorderSizePixel = 0
+Frame.Visible = false
+
+--------------------------------------------------
+-- STATE
+--------------------------------------------------
+
+local enabled = true
+local activeMode = nil
+local activeButton = nil
+local currentFunction = nil
+
+local lastKey = nil
+local lastStairY = nil
+local stairDir = nil
+
+local rainbowEnabled = false
+local invisibleEnabled = false -- FIX ADD
+local homeModel = nil
+local PositionHistory = {}
+--------------------------------------------------
+-- CREATIONS FOLDER
+--------------------------------------------------
+
+local folder = workspace:FindFirstChild("MyCreations")
+
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "MyCreations"
+	folder.Parent = workspace
+end
+
+--------------------------------------------------
+-- HRP HELPER
+--------------------------------------------------
+
+local function hrp()
+	local character = Player.Character
+	return character and character:FindFirstChild("HumanoidRootPart")
+end
+
+--------------------------------------------------
+-- POSITION HISTORY (3 SEC)
+--------------------------------------------------
+
+task.spawn(function()
+
+	while true do
+
+		local root = hrp()
+
+		if root then
+
+			table.insert(
+				PositionHistory,
+				root.Position
+			)
+
+			if #PositionHistory > 30 then
+				table.remove(PositionHistory,1)
+			end
+		end
+
+		task.wait(0.1)
+	end
+end)
+
+--------------------------------------------------
+-- CONFIRM FRAME
+--------------------------------------------------
+
+local ConfirmFrame = Instance.new("Frame")
+ConfirmFrame.Parent = ScreenGui
+ConfirmFrame.Size = UDim2.new(0,220,0,120)
+ConfirmFrame.Position = UDim2.new(0.5,-110,0.4,0)
+ConfirmFrame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+ConfirmFrame.BorderSizePixel = 0
+ConfirmFrame.Visible = false
+
+local Label = Instance.new("TextLabel")
+Label.Parent = ConfirmFrame
+Label.Size = UDim2.new(1,0,0.5,0)
+Label.BackgroundTransparency = 1
+Label.Text = "DO YOU WANT TO UNEXECUTE AURA-BUILDER?"
+Label.TextScaled = true
+Label.TextColor3 = Color3.new(1,1,1)
+Label.Font = Enum.Font.SourceSansBold
+
+local Yes = Instance.new("TextButton")
+Yes.Parent = ConfirmFrame
+Yes.Size = UDim2.new(0.45,0,0.35,0)
+Yes.Position = UDim2.new(0.05,0,0.6,0)
+Yes.Text = "YES"
+Yes.BackgroundColor3 = Color3.fromRGB(0,255,0)
+
+local No = Instance.new("TextButton")
+No.Parent = ConfirmFrame
+No.Size = UDim2.new(0.45,0,0.35,0)
+No.Position = UDim2.new(0.5,0,0.6,0)
+No.Text = "NO"
+No.BackgroundColor3 = Color3.fromRGB(255,0,0)
+
+--------------------------------------------------
+-- BUTTON DATA
+--------------------------------------------------
+
+local ButtonNames = {
+	"P","S","H",
+	"I","D","C",
+	"R",":)","✖️"
+}
+
+local Positions = {
+	UDim2.new(0,8,0,8),
+	UDim2.new(0,51,0,8),
+	UDim2.new(0,94,0,8),
+
+	UDim2.new(0,8,0,51),
+	UDim2.new(0,51,0,51),
+	UDim2.new(0,94,0,51),
+
+	UDim2.new(0,8,0,94),
+	UDim2.new(0,51,0,94),
+	UDim2.new(0,94,0,94)
+}
+
+--------------------------------------------------
+-- HELPERS
+--------------------------------------------------
+
+local function clearMode()
+
+	activeMode = nil
+	currentFunction = nil
+
+	lastKey = nil
+	lastStairY = nil
+	stairDir = nil
+
+	if activeButton then
+		activeButton.BackgroundColor3 = Color3.fromRGB(255,0,0)
+		activeButton = nil
+	end
+end
+
+--------------------------------------------------
+-- BUTTON FUNCTIONS
+--------------------------------------------------
+
+local function onPressed(name)
+
+	if name == "P" then
+
+		activeMode = "Bridge"
+		lastKey = nil
+
+	elseif name == "S" then
+
+		activeMode = "Stairs"
+		lastKey = nil
+		lastStairY = nil
+		stairDir = nil
+
+	elseif name == "H" then
+
+		if homeModel then
+			return
+		end
+
+		local source = ReplicatedStorage:FindFirstChild("home")
+
+		if source then
+
+			local root = hrp()
+
+			if root then
+
+				homeModel = source:Clone()
+
+				homeModel:PivotTo(
+					CFrame.new(
+						root.Position + Vector3.new(0,15,0)
+					)
+				)
+
+				homeModel.Parent = folder
+			end
+		end
+
+elseif name == "I" then
+
+	invisibleEnabled = not invisibleEnabled
+
+	for _,obj in ipairs(folder:GetChildren()) do
+		if obj:IsA("Part") then
+			obj.Transparency = invisibleEnabled and 1 or 0
+		end
+	end
+
+	elseif name == "D" then
+
+		local root = hrp()
+
+		if root then
+
+			for _,obj in ipairs(folder:GetChildren()) do
+
+				if obj:IsA("Part") then
+
+					if (obj.Position - root.Position).Magnitude <= 10 then
+						obj:Destroy()
+					end
+				end
+			end
+
+			if homeModel and homeModel.Parent == nil then
+				homeModel = nil
+			end
+		end
+
+	elseif name == "C" then
+
+		for _,obj in ipairs(folder:GetChildren()) do
+			obj:Destroy()
+		end
+
+		homeModel = nil
+
+	elseif name == "R" then
+
+		rainbowEnabled = not rainbowEnabled
+
+		if rainbowEnabled then
+
+			task.spawn(function()
+
+				local hue = 0
+
+				while rainbowEnabled do
+
+					hue = (hue + 0.01) % 1
+
+					local rgbColor =
+						Color3.fromHSV(hue,1,1)
+
+					for _,obj in ipairs(folder:GetChildren()) do
+
+						if obj:IsA("Part") then
+							obj.Color = rgbColor
+						end
+					end
+
+					task.wait(0.03)
+				end
+			end)
+		end
+
+	elseif name == ":)" then
+
+		local root = hrp()
+
+		if root and PositionHistory[1] then
+
+			TweenService:Create(
+				root,
+				TweenInfo.new(1),
+				{
+					CFrame = CFrame.new(PositionHistory[1])
+				}
+			):Play()
+		end
+	end
+end
+
+--------------------------------------------------
+-- CREATE BUTTONS
+--------------------------------------------------
+
+for i,name in ipairs(ButtonNames) do
+
+	local Btn = Instance.new("TextButton")
+	Btn.Parent = Frame
+	Btn.Size = UDim2.new(0,35,0,35)
+	Btn.Position = Positions[i]
+	Btn.BackgroundColor3 = Color3.fromRGB(255,0,0)
+	Btn.BorderSizePixel = 0
+	Btn.Text = name
+	Btn.TextSize = 11
+	Btn.Font = Enum.Font.SourceSansBold
+	Btn.TextColor3 = Color3.fromRGB(0,0,0)
+
+	local Stroke = Instance.new("UIStroke")
+	Stroke.Parent = Btn
+	Stroke.Thickness = 1
+	Stroke.Color = Color3.new(1,1,1)
+
+	Btn.MouseButton1Click:Connect(function()
+
+		if name == "✖️" then
+			ConfirmFrame.Visible = true
+			return
+		end
+
+		if activeButton == Btn then
+			clearMode()
+			return
+		end
+
+		if activeButton and activeButton ~= Btn then
+			activeButton.BackgroundColor3 = Color3.fromRGB(255,0,0)
+		end
+
+		activeButton = Btn
+		Btn.BackgroundColor3 = Color3.fromRGB(0,255,0)
+
+		activeMode = nil
+		currentFunction = nil
+
+		lastKey = nil
+		lastStairY = nil
+		stairDir = nil
+
+		onPressed(name)
+	end)
+end
+
+--------------------------------------------------
+-- BUILD LOOP
+--------------------------------------------------
+
+RunService.RenderStepped:Connect(function()
+
+	if not enabled then
+		return
+	end
+
+	local root = hrp()
+
+	if not root or not activeMode then
+		return
+	end
+
+	local x = math.floor(root.Position.X / 8 + 0.5) * 8
+	local z = math.floor(root.Position.Z / 8 + 0.5) * 8
+
+	local key = x .. "," .. z
+
+	if key == lastKey then
+		return
+	end
+
+	lastKey = key
+
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = Color3.fromRGB(255,215,0)
+	part.Size = Vector3.new(8,1,8)
+	part.Parent = folder
+
+if invisibleEnabled then
+	task.delay(3, function()
+		if part and part.Parent and invisibleEnabled then
+			part.Transparency = 1
+		end
+	end)
+end
+
+	local box = Instance.new("SelectionBox")
+	box.Parent = part
+	box.Adornee = part
+	box.LineThickness = 0.05
+	box.Color3 = Color3.fromRGB(35,35,35)
+
+	if activeMode == "Bridge" then
+
+		part.Position = Vector3.new(
+			x,
+			math.floor((root.Position.Y - 4) / 4 + 0.5) * 4,
+			z
+		)
+
+	elseif activeMode == "Stairs" then
+
+if not lastStairY then
+			lastStairY = root.Position.Y - 10
+		end
+
+		lastStairY += 2
+
+		if not stairDir then
+
+			local look = root.CFrame.LookVector
+
+			stairDir = Vector3.new(
+				look.X,
+				0,
+				look.Z
+			)
+
+			if stairDir.Magnitude > 0 then
+				stairDir = stairDir.Unit * 8
+			else
+				stairDir = Vector3.new(0,0,8)
+			end
+		end
+
+		part.Position = Vector3.new(
+			x + stairDir.X,
+			lastStairY,
+			z + stairDir.Z
+		)
+	end
+
+	part.Size = Vector3.new(0.1,0.1,0.1)
+
+	TweenService:Create(
+		part,
+		TweenInfo.new(0.15),
+		{
+			Size = Vector3.new(8,1,8)
+		}
+	):Play()
+end)
+
+--------------------------------------------------
+-- MENU TOGGLE
+--------------------------------------------------
+
+local Open = false
+
+MainButton.MouseButton1Click:Connect(function()
+
+	Open = not Open
+	Frame.Visible = Open
+
+	if Open then
+
+		MainButton.BackgroundColor3 = Color3.fromRGB(0,255,0)
+
+	else
+
+		MainButton.BackgroundColor3 = Color3.fromRGB(255,0,0)
+
+		clearMode()
+	end
+end)
+
+--------------------------------------------------
+-- CONFIRM BUTTONS
+--------------------------------------------------
+
+No.MouseButton1Click:Connect(function()
+	ConfirmFrame.Visible = false
+end)
+
+Yes.MouseButton1Click:Connect(function()
+
+	enabled = false
+	rainbowEnabled = false
+
+	if workspace:FindFirstChild("MyCreations") then
+		workspace.MyCreations:Destroy()
+	end
+
+	ScreenGui:Destroy()
+end)
